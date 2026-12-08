@@ -105,3 +105,26 @@
     font-size: 27px;
   }
 }
+.login__footer {
+  margin: 22px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+
+.login__footer a {
+  color: #438bc5;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login__footer a:hover {
+  text-decoration: underline;
+}
+
+.login__error {
+  margin: 0 0 16px;
+  color: #dc2626;
+  font-size: 13px;
+  text-align: center;
+}

@@ -1,18 +1,42 @@
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { apiRequest } from '../services/api';
 import './Login.css';
 
 function Login() {
   const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
+    setError('');
+    setIsLoading(true);
+
     const formData = new FormData(event.currentTarget);
+
     const email = formData.get('email').trim().toLowerCase();
+    const password = formData.get('password');
 
-    sessionStorage.setItem('advance-current-user', email);
+    try {
+      const response = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
 
-    navigate('/home');
+      const { user, token } = response.data;
+
+      sessionStorage.setItem('advance-token', token);
+      sessionStorage.setItem('advance-current-user', user.email);
+      sessionStorage.setItem('advance-user', JSON.stringify(user));
+
+      navigate('/home');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -52,9 +76,22 @@ function Login() {
             required
           />
 
-          <button className="login__button" type="submit">
-            Iniciar sesión
+          {error && (
+            <p role="alert" className="login__error">
+              {error}
+            </p>
+          )}
+
+          <button
+            className="login__button"
+            type="submit"
+            disabled={isLoading}
+          >
+            {isLoading ? 'Ingresando...' : 'Iniciar sesión'}
           </button>
+	<p className="login__footer">
+	¿No tienes una cuenta? <Link to="/registro">Regístrate</Link>
+	</p>
         </form>
       </section>
     </main>
