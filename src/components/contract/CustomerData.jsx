@@ -1,4 +1,10 @@
-export default function CustomerData({ readOnly = false, values = {} }) {
+export default function CustomerData({
+  readOnly = false,
+  values = {},
+  onNationalIdBlur,
+  customerLoading = false,
+  customerMessage = '',
+}) {
   return (
     <section className="customer-data">
       <h2>DATOS PERSONALES</h2>
@@ -24,8 +30,20 @@ export default function CustomerData({ readOnly = false, values = {} }) {
             placeholder="Ingrese número de cédula"
             required={!readOnly}
             readOnly={readOnly}
+            maxLength={10}
+            onBlur={readOnly ? undefined : onNationalIdBlur}
             value={readOnly ? values['customer-id'] ?? '' : undefined}
           />
+
+          {!readOnly && customerLoading && (
+            <small>Buscando cliente...</small>
+          )}
+
+          {!readOnly && customerMessage && (
+            <small role="status">
+              {customerMessage}
+            </small>
+          )}
         </div>
 
         <div className="customer-field">

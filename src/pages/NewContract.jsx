@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getWeatherForecast, searchLocation } from '../services/weatherApi';
+import { getCustomerByNationalId } from '../services/customerApi';
 import { createTravelRecommendation } from '../utils/contractWeather';
 import CustomerData from '../components/contract/CustomerData';
 import VehicleData from '../components/contract/VehicleData';
@@ -70,6 +71,10 @@ function NewContract() {
     type: '',
     message: '',
   });
+
+  const [customerLoading, setCustomerLoading] = useState(false);
+
+  const [customerMessage, setCustomerMessage] = useState('');
 
   useEffect(() => {
     if (
@@ -194,6 +199,60 @@ function NewContract() {
     ]);
   }
 
+  async function handleNationalIdBlur(event) {
+    const nationalId = event.target.value.trim();
+    const form = event.target.form;
+
+    setCustomerMessage('');
+
+    if (!/^\d{10}$/.test(nationalId)) {
+      return;
+    }
+
+    setCustomerLoading(true);
+
+    try {
+      const response = await getCustomerByNationalId(nationalId);
+      const customer = response.data.customer;
+
+      const customerFields = {
+        'customer-name': customer.fullName,
+        'customer-id': customer.nationalId,
+        'customer-address': customer.address,
+        'customer-email': customer.email,
+        'customer-phone': customer.phone,
+        'work-reference': customer.workReference,
+        'work-reference-phone': customer.workReferencePhone,
+        'personal-reference': customer.personalReference,
+        'personal-reference-phone': customer.personalReferencePhone,
+      };
+
+      Object.entries(customerFields).forEach(([id, value]) => {
+        const field = form.querySelector(`#${id}`);
+
+        if (field) {
+          field.value = value ?? '';
+        }
+      });
+
+      setCustomerMessage(
+        'Cliente encontrado. Datos completados automáticamente.'
+      );
+    } catch (error) {
+      if (error.message === 'Customer not found.') {
+        setCustomerMessage(
+          'Cliente no registrado. Complete sus datos para registrarlo.'
+        );
+      } else {
+        setCustomerMessage(
+          `Error al buscar cliente: ${error.message}`
+        );
+      }
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
+
   async function handleSaveContract(event) {
     event.preventDefault();
 
@@ -270,18 +329,18 @@ function NewContract() {
       .filter(Boolean);
 
     const contract = {
-  id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-  createdAt: new Date().toISOString(),
-  createdBy: sessionStorage.getItem('advance-current-user') || '',
-  ...formValues,
-  equipment,
-  fuelLevel,
-  damageMarkers,
-  destination,
-  selectedLocation,
-  weather,
-  travelRecommendation: weather ? createTravelRecommendation(weather) : '',
-};
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      createdAt: new Date().toISOString(),
+      createdBy: sessionStorage.getItem('advance-current-user') || '',
+      ...formValues,
+      equipment,
+      fuelLevel,
+      damageMarkers,
+      destination,
+      selectedLocation,
+      weather,
+      travelRecommendation: weather ? createTravelRecommendation(weather) : '',
+    };
 
     setIsSaving(true);
 
@@ -338,9 +397,15 @@ function NewContract() {
 
       <form className="contract-form" onSubmit={handleSaveContract}>
         <ContractSave saveFeedback={saveFeedback} isSaving={isSaving} />
+
         <div className="contract-top-section">
           <div className="contract-left-column">
-            <CustomerData />
+            <CustomerData
+              onNationalIdBlur={handleNationalIdBlur}
+              customerLoading={customerLoading}
+              customerMessage={customerMessage}
+            />
+
             <VehicleData />
           </div>
 
