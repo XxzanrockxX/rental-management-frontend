@@ -1,4 +1,10 @@
-export default function VehicleData({ readOnly = false, values = {} }) {
+export default function VehicleData({
+  readOnly = false,
+  values = {},
+  onPlateBlur,
+  vehicleLoading = false,
+  vehicleMessage = '',
+}) {
   return (
     <section className="vehicle-data">
       <h2>DATOS DEL VEHÍCULO</h2>
@@ -60,8 +66,18 @@ export default function VehicleData({ readOnly = false, values = {} }) {
             placeholder="Ingrese número de placa"
             required={!readOnly}
             readOnly={readOnly}
+            maxLength={10}
+            onBlur={readOnly ? undefined : onPlateBlur}
             value={readOnly ? values['vehicle-plate'] ?? '' : undefined}
           />
+
+          {!readOnly && vehicleLoading && (
+            <small>Buscando vehículo...</small>
+          )}
+
+          {!readOnly && vehicleMessage && (
+            <small role="status">{vehicleMessage}</small>
+          )}
         </div>
 
         <div className="customer-field">

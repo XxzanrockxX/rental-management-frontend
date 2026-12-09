@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getWeatherForecast, searchLocation } from '../services/weatherApi';
-import { getCustomerByNationalId } from '../services/customerApi';
+import {
+  getCustomerByNationalId,
+  createCustomer,
+} from '../services/customerApi';
+import { getVehicleByPlate } from '../services/vehicleApi';
+import { createContract } from '../services/contractApi';
 import { createTravelRecommendation } from '../utils/contractWeather';
 import CustomerData from '../components/contract/CustomerData';
 import VehicleData from '../components/contract/VehicleData';
@@ -36,19 +41,13 @@ function getEcuadorDateTime() {
 
 function NewContract() {
   const [fuelLevel, setFuelLevel] = useState(0);
-
   const [markingMode, setMarkingMode] = useState(false);
-
   const [damageMarkers, setDamageMarkers] = useState([]);
 
   const [destination, setDestination] = useState('');
-
   const [locations, setLocations] = useState([]);
-
   const [selectedLocation, setSelectedLocation] = useState(null);
-
   const [locationLoading, setLocationLoading] = useState(false);
-
   const [locationError, setLocationError] = useState('');
 
   const [departureDate, setDepartureDate] = useState(
@@ -60,9 +59,7 @@ function NewContract() {
   );
 
   const [weather, setWeather] = useState(null);
-
   const [weatherLoading, setWeatherLoading] = useState(false);
-
   const [weatherError, setWeatherError] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
@@ -73,8 +70,10 @@ function NewContract() {
   });
 
   const [customerLoading, setCustomerLoading] = useState(false);
-
   const [customerMessage, setCustomerMessage] = useState('');
+
+  const [vehicleLoading, setVehicleLoading] = useState(false);
+  const [vehicleMessage, setVehicleMessage] = useState('');
 
   useEffect(() => {
     if (
@@ -190,7 +189,6 @@ function NewContract() {
     const rect = event.currentTarget.getBoundingClientRect();
 
     const x = ((event.clientX - rect.left) / rect.width) * 100;
-
     const y = ((event.clientY - rect.top) / rect.height) * 100;
 
     setDamageMarkers((previousMarkers) => [
@@ -253,6 +251,79 @@ function NewContract() {
     }
   }
 
+  async function handlePlateBlur(event) {
+    const plate = event.target.value.trim().toUpperCase();
+    const form = event.target.form;
+
+    setVehicleMessage('');
+
+    if (!plate) {
+      return;
+    }
+
+    setVehicleLoading(true);
+
+    try {
+      const response = await getVehicleByPlate(plate);
+      const vehicle = response.data.vehicle;
+
+      if (!vehicle.isActive) {
+        setVehicleMessage(
+          'Este vehículo está inactivo y no puede alquilarse.'
+        );
+        return;
+      }
+
+      const vehicleFields = {
+        'vehicle-brand': vehicle.brand,
+        'vehicle-model': vehicle.model,
+        'vehicle-year': vehicle.year,
+        'vehicle-color': vehicle.color,
+        'vehicle-plate': vehicle.plate,
+        'vehicle-chassis': vehicle.chassis,
+        'vehicle-engine': vehicle.engine,
+      };
+
+      Object.entries(vehicleFields).forEach(([id, value]) => {
+        const field = form.querySelector(`#${id}`);
+
+        if (field) {
+          field.value = value ?? '';
+        }
+      });
+
+      setVehicleMessage(
+        'Vehículo encontrado. Datos completados automáticamente.'
+      );
+    } catch (error) {
+      if (error.message === 'Vehicle not found.') {
+        setVehicleMessage(
+          'Vehículo no registrado. Debe registrarlo antes de crear el contrato.'
+        );
+      } else {
+        setVehicleMessage(
+          `Error al buscar vehículo: ${error.message}`
+        );
+      }
+    } finally {
+      setVehicleLoading(false);
+    }
+  }
+
+  function getCustomerFormData(form) {
+    return {
+      nationalId: form.querySelector('#customer-id').value.trim(),
+      fullName: form.querySelector('#customer-name').value.trim(),
+      address: form.querySelector('#customer-address').value.trim(),
+      email: form.querySelector('#customer-email').value.trim(),
+      phone: form.querySelector('#customer-phone').value.trim(),
+      workReference: form.querySelector('#work-reference').value.trim(),
+      workReferencePhone: form.querySelector('#work-reference-phone').value.trim(),
+      personalReference: form.querySelector('#personal-reference').value.trim(),
+      personalReferencePhone: form.querySelector('#personal-reference-phone').value.trim(),
+    };
+  }
+
   async function handleSaveContract(event) {
     event.preventDefault();
 
@@ -272,29 +343,32 @@ function NewContract() {
         return;
       }
 
-      if (field.type === 'checkbox') {
-        return;
-      }
+      if (field.type === 'checkbox') return;
 
       formValues[field.id] = field.value.trim();
     });
 
-    const arrivalDate = formValues['arrival-date'];
-    const arrivalTime = formValues['arrival-time'];
+    const departureDateTime = `${formValues['departure-date']}T${formValues['departure-time']}`;
+    const arrivalDateTime = `${formValues['arrival-date']}T${formValues['arrival-time']}`;
 
-    if (arrivalDate && arrivalTime) {
-      const departureDateTime = `${formValues['departure-date']}T${formValues['departure-time']}`;
-      const arrivalDateTime = `${arrivalDate}T${arrivalTime}`;
+    if (!formValues['arrival-date'] || !formValues['arrival-time']) {
+      setSaveFeedback({
+        type: 'error',
+        message: 'Ingrese la fecha y hora de llegada.',
+      });
 
-      if (arrivalDateTime < departureDateTime) {
-        setSaveFeedback({
-          type: 'error',
-          message: 'La fecha y hora de llegada no pueden ser anteriores a la salida.',
-        });
+      form.querySelector('#arrival-date').focus();
+      return;
+    }
 
-        form.querySelector('#arrival-date').focus();
-        return;
-      }
+    if (arrivalDateTime < departureDateTime) {
+      setSaveFeedback({
+        type: 'error',
+        message: 'La fecha y hora de llegada no pueden ser anteriores a la salida.',
+      });
+
+      form.querySelector('#arrival-date').focus();
+      return;
     }
 
     const departureKms = Number(formValues['departure-kms']);
@@ -303,10 +377,13 @@ function NewContract() {
       ? null
       : Number(formValues['arrival-kms']);
 
-    if (departureKms < 0 || (arrivalKms !== null && arrivalKms < departureKms)) {
+    if (
+      departureKms < 0
+      || (arrivalKms !== null && arrivalKms < departureKms)
+    ) {
       setSaveFeedback({
         type: 'error',
-        message: 'Revise los kilometrajes: no pueden ser negativos y los KMS de llegada no pueden ser menores que los de salida.',
+        message: 'Revise los kilometrajes: los KMS de llegada no pueden ser menores que los de salida.',
       });
 
       form.querySelector('#departure-kms').focus();
@@ -323,50 +400,102 @@ function NewContract() {
       return;
     }
 
+    const customerData = getCustomerFormData(form);
+    const plate = formValues['vehicle-plate'].toUpperCase();
+
     const equipment = Array.from(
       form.querySelectorAll('.equipment-item input[type="checkbox"]:checked')
-    ).map((checkbox) => checkbox.closest('label')?.querySelector('span')?.textContent?.trim())
+    )
+      .map((checkbox) => (
+        checkbox.closest('label')?.querySelector('span')?.textContent?.trim()
+      ))
       .filter(Boolean);
 
-    const contract = {
-      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      createdAt: new Date().toISOString(),
-      createdBy: sessionStorage.getItem('advance-current-user') || '',
-      ...formValues,
+    const enteredKilometers = formValues['kilometers-traveled'];
+
+    const kilometersTraveled = enteredKilometers === ''
+      ? (arrivalKms === null ? null : arrivalKms - departureKms)
+      : Number(enteredKilometers);
+
+    const contractData = {
+      nationalId: customerData.nationalId,
+      plate,
+      departureDate: formValues['departure-date'],
+      departureTime: formValues['departure-time'],
+      arrivalDate: formValues['arrival-date'],
+      arrivalTime: formValues['arrival-time'],
+      departureKms,
+      arrivalKms,
+      kilometersTraveled,
       equipment,
       fuelLevel,
       damageMarkers,
+      vehicleObservations: formValues['vehicle-observations'] || '',
+      deliveredBy: formValues['delivered-by'] || '',
       destination,
-      selectedLocation,
-      weather,
-      travelRecommendation: weather ? createTravelRecommendation(weather) : '',
+      selectedLocation: {
+        name: selectedLocation.name,
+        latitude: Number(selectedLocation.latitude),
+        longitude: Number(selectedLocation.longitude),
+        admin1: selectedLocation.admin1 || '',
+        country: selectedLocation.country || '',
+      },
+      locationDescription: [
+        selectedLocation.name,
+        selectedLocation.admin1,
+        selectedLocation.country,
+      ].filter(Boolean).join(', '),
+      travelRecommendation: weather
+        ? createTravelRecommendation(weather)
+        : '',
     };
 
     setIsSaving(true);
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 450));
+      // Verificar primero que el vehículo exista y esté activo.
+      const vehicleResponse = await getVehicleByPlate(plate);
+      const vehicle = vehicleResponse.data.vehicle;
 
-      const storageKey = 'advance-rent-a-car-contracts';
-      const savedContracts = JSON.parse(localStorage.getItem(storageKey) || '[]');
-
-      if (!Array.isArray(savedContracts)) {
-        throw new Error('El almacenamiento de contratos tiene un formato inválido.');
+      if (!vehicle.isActive) {
+        throw new Error(
+          'Este vehículo está inactivo y no puede alquilarse.'
+        );
       }
 
-      savedContracts.push(contract);
-      localStorage.setItem(storageKey, JSON.stringify(savedContracts));
+      // Buscar al cliente por cédula.
+      try {
+        await getCustomerByNationalId(customerData.nationalId);
+      } catch (error) {
+        if (error.message !== 'Customer not found.') {
+          throw error;
+        }
+
+        // Registrar al cliente si todavía no existe.
+        try {
+          await createCustomer(customerData);
+        } catch (createError) {
+          // Comprobar si otro proceso registró la misma cédula.
+          if (createError.message.includes('already registered')) {
+            await getCustomerByNationalId(customerData.nationalId);
+          } else {
+            throw createError;
+          }
+        }
+      }
+
+      // Crear el contrato en MongoDB mediante el backend.
+      const response = await createContract(contractData);
 
       setSaveFeedback({
         type: 'success',
-        message: 'Contrato guardado correctamente en este navegador.',
+        message: response.message || 'Contrato guardado correctamente.',
       });
+
     } catch (error) {
       setSaveFeedback({
         type: 'error',
-        message: error.name === 'QuotaExceededError'
-          ? 'No hay espacio disponible en el navegador para guardar este contrato.'
-          : `No se pudo guardar el contrato: ${error.message}`,
+        message: `No se pudo guardar el contrato: ${error.message}`,
       });
     } finally {
       setIsSaving(false);
@@ -406,7 +535,11 @@ function NewContract() {
               customerMessage={customerMessage}
             />
 
-            <VehicleData />
+            <VehicleData
+              onPlateBlur={handlePlateBlur}
+              vehicleLoading={vehicleLoading}
+              vehicleMessage={vehicleMessage}
+            />
           </div>
 
           <div className="contract-right-column">
