@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import Header from '../components/Header';
+import { createVehicle } from '../services/vehicleApi';
 import './Vehicles.css';
 
-const STORAGE_KEY = 'advance-rent-a-car-vehicles';
 const MAX_VEHICLE_YEAR = new Date().getFullYear() + 1;
 
 function normalizePlate(value) {
@@ -21,31 +21,31 @@ function Vehicles() {
     message: '',
   });
 
-  function handleSubmit(event) {
+  const [isSaving, setIsSaving] = useState(false);
+
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const form = event.currentTarget;
     const formData = new FormData(form);
 
     const vehicle = {
-      'vehicle-brand': String(formData.get('vehicle-brand') ?? '').trim(),
-      'vehicle-model': String(formData.get('vehicle-model') ?? '').trim(),
-      'vehicle-year': String(formData.get('vehicle-year') ?? '').trim(),
-      'vehicle-color': String(formData.get('vehicle-color') ?? '').trim(),
-      'vehicle-plate': String(formData.get('vehicle-plate') ?? '')
+      brand: String(formData.get('vehicle-brand') ?? '').trim(),
+      model: String(formData.get('vehicle-model') ?? '').trim(),
+      year: Number(formData.get('vehicle-year')),
+      color: String(formData.get('vehicle-color') ?? '').trim(),
+      plate: normalizePlate(formData.get('vehicle-plate')),
+      chassis: normalizeChassis(formData.get('vehicle-chassis')),
+      engine: String(formData.get('vehicle-engine') ?? '')
         .trim()
-        .toUpperCase()
-        .replace(/\s+/g, ''),
-      'vehicle-chassis': String(formData.get('vehicle-chassis') ?? '').trim(),
-      'vehicle-engine': String(formData.get('vehicle-engine') ?? '').trim(),
-      createdAt: new Date().toISOString(),
-      createdBy: sessionStorage.getItem('advance-current-user') || '',
+        .toUpperCase(),
+      isActive: true,
     };
 
-    // Validar que ningún campo esté vacío o contenga solo espacios.
     const emptyField = Object.entries(vehicle).some(
       ([key, value]) => (
-        key.startsWith('vehicle-') && !value
+        key !== 'isActive'
+        && (value === '' || value === null || value === undefined)
       )
     );
 
@@ -57,13 +57,10 @@ function Vehicles() {
       return;
     }
 
-    // Validar que el año sea un número entero válido.
-    const year = Number(vehicle['vehicle-year']);
-
     if (
-      !Number.isInteger(year)
-      || year < 1900
-      || year > MAX_VEHICLE_YEAR
+      !Number.isInteger(vehicle.year)
+      || vehicle.year < 1900
+      || vehicle.year > MAX_VEHICLE_YEAR
     ) {
       setFeedback({
         type: 'error',
@@ -72,11 +69,9 @@ function Vehicles() {
       return;
     }
 
-    // Validar placas ecuatorianas: ABC-123 o ABC-1234.
     const platePattern = /^[A-Z]{3}\d{3,4}$/;
-    const normalizedPlate = normalizePlate(vehicle['vehicle-plate']);
 
-    if (!platePattern.test(normalizedPlate)) {
+    if (!platePattern.test(vehicle.plate)) {
       setFeedback({
         type: 'error',
         message: 'La placa no tiene un formato válido. Ejemplo: ABC-1234.',
@@ -84,74 +79,42 @@ function Vehicles() {
       return;
     }
 
-    // Guardar la placa con un formato uniforme.
-    vehicle['vehicle-plate'] = `${normalizedPlate.slice(0, 3)}-${normalizedPlate.slice(3)}`;
+    vehicle.plate = `${vehicle.plate.slice(0, 3)}-${vehicle.plate.slice(3)}`;
+
+    setIsSaving(true);
+    setFeedback({
+      type: '',
+      message: '',
+    });
 
     try {
-      const savedVehicles = JSON.parse(
-        localStorage.getItem(STORAGE_KEY) || '[]'
-      );
-
-      if (!Array.isArray(savedVehicles)) {
-        throw new Error(
-          'El almacenamiento de vehículos tiene un formato inválido.'
-        );
-      }
-
-      // Evitar placas duplicadas.
-      const duplicatePlate = savedVehicles.some(
-        (savedVehicle) => (
-          normalizePlate(savedVehicle?.['vehicle-plate'])
-          === normalizedPlate
-        )
-      );
-
-      if (duplicatePlate) {
-        setFeedback({
-          type: 'error',
-          message: 'Ya existe un vehículo registrado con esa placa.',
-        });
-        return;
-      }
-
-      // Evitar números de chasis duplicados.
-      const normalizedVehicleChassis = normalizeChassis(
-        vehicle['vehicle-chassis']
-      );
-
-      const duplicateChassis = savedVehicles.some(
-        (savedVehicle) => (
-          normalizeChassis(savedVehicle?.['vehicle-chassis'])
-          === normalizedVehicleChassis
-        )
-      );
-
-      if (duplicateChassis) {
-        setFeedback({
-          type: 'error',
-          message: 'Ya existe un vehículo registrado con ese número de chasis.',
-        });
-        return;
-      }
-
-      savedVehicles.push(vehicle);
-
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(savedVehicles)
-      );
+      const response = await createVehicle(vehicle);
 
       form.reset();
 
       setFeedback({
         type: 'success',
-        message: 'Vehículo registrado correctamente.',
+        message: response.message || 'Vehículo registrado correctamente.',
       });
     } catch (error) {
-      setFeedback({
-        type: 'error',
-        message: `No se pudo registrar el vehículo: ${error.message}`,
-      });
+      const message = error.message || '';
+
+      if (
+        message.toLowerCase().includes('already registered')
+        || message.toLowerCase().includes('duplicate')
+      ) {
+        setFeedback({
+          type: 'error',
+          message: 'Ya existe un vehículo registrado con esa placa.',
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message: `No se pudo registrar el vehículo: ${message}`,
+        });
+      }
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -263,8 +226,8 @@ function Vehicles() {
           )}
 
           <div className="vehicles-form__actions">
-            <button type="submit">
-              Registrar vehículo
+            <button type="submit" disabled={isSaving}>
+              {isSaving ? 'Registrando...' : 'Registrar vehículo'}
             </button>
           </div>
         </form>

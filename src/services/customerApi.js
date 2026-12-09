@@ -10,3 +10,10 @@ export async function createCustomer(customerData) {
     body: JSON.stringify(customerData),
   });
 }
+
+export async function updateCustomer(nationalId, customerData) {
+  return apiRequest(`/customers/${encodeURIComponent(nationalId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(customerData),
+  });
+}

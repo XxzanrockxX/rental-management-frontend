@@ -3,6 +3,7 @@ import { getWeatherForecast, searchLocation } from '../services/weatherApi';
 import {
   getCustomerByNationalId,
   createCustomer,
+  updateCustomer,
 } from '../services/customerApi';
 import { getVehicleByPlate } from '../services/vehicleApi';
 import { createContract } from '../services/contractApi';
@@ -463,21 +464,30 @@ function NewContract() {
         );
       }
 
-      // Buscar al cliente por cédula.
+      // Buscar al cliente por cédula y actualizarlo o registrarlo.
+      let customerExists = false;
+
       try {
         await getCustomerByNationalId(customerData.nationalId);
+        customerExists = true;
       } catch (error) {
         if (error.message !== 'Customer not found.') {
           throw error;
         }
+      }
 
-        // Registrar al cliente si todavía no existe.
+      if (customerExists) {
+        // El cliente existe: actualizar sus datos.
+        await updateCustomer(customerData.nationalId, customerData);
+      } else {
+        // El cliente no existe: registrarlo.
         try {
           await createCustomer(customerData);
         } catch (createError) {
-          // Comprobar si otro proceso registró la misma cédula.
+          // Si otra operación registró la misma cédula,
+          // actualizar ese registro en lugar de duplicarlo.
           if (createError.message.includes('already registered')) {
-            await getCustomerByNationalId(customerData.nationalId);
+            await updateCustomer(customerData.nationalId, customerData);
           } else {
             throw createError;
           }
