@@ -1,14 +1,28 @@
 export default function DateAndMileage({
   readOnly = false,
   values = {},
+  editableValues = false,
   departureDate,
   onDepartureDateChange,
   departureTime,
   onDepartureTimeChange,
 }) {
-  const getValue = (field) => (
-    readOnly ? values[field] ?? '' : undefined
-  );
+  const getInputProps = (field) => {
+    if (readOnly) {
+      return {
+        readOnly: true,
+        value: values[field] ?? '',
+      };
+    }
+
+    if (editableValues) {
+      return {
+        defaultValue: values[field] ?? '',
+      };
+    }
+
+    return {};
+  };
 
   return (
     <section className="contract-dates">
@@ -20,9 +34,19 @@ export default function DateAndMileage({
               id="departure-date"
               type="date"
               required={!readOnly}
-              readOnly={readOnly}
-              value={readOnly ? getValue('departure-date') : departureDate}
-              onChange={readOnly ? undefined : onDepartureDateChange}
+              {...(
+                editableValues
+                  ? getInputProps('departure-date')
+                  : {
+                    readOnly,
+                    value: readOnly
+                      ? values['departure-date'] ?? ''
+                      : departureDate,
+                    onChange: readOnly
+                      ? undefined
+                      : onDepartureDateChange,
+                  }
+              )}
             />
           </div>
         </div>
@@ -34,9 +58,19 @@ export default function DateAndMileage({
               id="departure-time"
               type="time"
               required={!readOnly}
-              readOnly={readOnly}
-              value={readOnly ? getValue('departure-time') : departureTime}
-              onChange={readOnly ? undefined : onDepartureTimeChange}
+              {...(
+                editableValues
+                  ? getInputProps('departure-time')
+                  : {
+                    readOnly,
+                    value: readOnly
+                      ? values['departure-time'] ?? ''
+                      : departureTime,
+                    onChange: readOnly
+                      ? undefined
+                      : onDepartureTimeChange,
+                  }
+              )}
             />
           </div>
         </div>
@@ -49,8 +83,8 @@ export default function DateAndMileage({
             <input
               id="arrival-date"
               type="date"
-              readOnly={readOnly}
-              value={getValue('arrival-date')}
+              required={!readOnly}
+              {...getInputProps('arrival-date')}
             />
           </div>
         </div>
@@ -61,8 +95,8 @@ export default function DateAndMileage({
             <input
               id="arrival-time"
               type="time"
-              readOnly={readOnly}
-              value={getValue('arrival-time')}
+              required={!readOnly}
+              {...getInputProps('arrival-time')}
             />
           </div>
         </div>
@@ -76,9 +110,8 @@ export default function DateAndMileage({
             type="number"
             min="0"
             required={!readOnly}
-            readOnly={readOnly}
             placeholder="Kilometraje"
-            value={getValue('departure-kms')}
+            {...getInputProps('departure-kms')}
           />
         </div>
       </div>
@@ -90,9 +123,8 @@ export default function DateAndMileage({
             id="arrival-kms"
             type="number"
             min="0"
-            readOnly={readOnly}
             placeholder="Kilometraje"
-            value={getValue('arrival-kms')}
+            {...getInputProps('arrival-kms')}
           />
         </div>
       </div>

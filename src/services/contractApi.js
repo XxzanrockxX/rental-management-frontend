@@ -6,3 +6,14 @@ export async function createContract(contractData) {
     body: JSON.stringify(contractData),
   });
 }
+
+export async function getMyContracts() {
+  return apiRequest('/contracts');
+}
+
+export async function updateContract(contractId, contractData) {
+  return apiRequest(`/contracts/${contractId}`, {
+    method: 'PUT',
+    body: JSON.stringify(contractData),
+  });
+}

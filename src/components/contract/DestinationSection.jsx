@@ -76,7 +76,7 @@ export default function DestinationSection({
           UBICACIÓN DEL DESTINO
         </span>
 
-        <p>{locationDescription}</p>
+        <p>{locationDescription || 'Sin ubicación seleccionada'}</p>
       </div>
     </section>
   );

@@ -1,10 +1,21 @@
 export default function CustomerData({
   readOnly = false,
   values = {},
+  editableValues = false,
   onNationalIdBlur,
   customerLoading = false,
   customerMessage = '',
 }) {
+  const getInputProps = (field) => ({
+    readOnly,
+    defaultValue: editableValues
+      ? values[field] ?? ''
+      : undefined,
+    value: readOnly
+      ? values[field] ?? ''
+      : undefined,
+  });
+
   return (
     <section className="customer-data">
       <h2>DATOS PERSONALES</h2>
@@ -17,8 +28,7 @@ export default function CustomerData({
             type="text"
             placeholder="Ingrese nombres y apellidos"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['customer-name'] ?? '' : undefined}
+            {...getInputProps('customer-name')}
           />
         </div>
 
@@ -29,10 +39,9 @@ export default function CustomerData({
             type="text"
             placeholder="Ingrese número de cédula"
             required={!readOnly}
-            readOnly={readOnly}
             maxLength={10}
             onBlur={readOnly ? undefined : onNationalIdBlur}
-            value={readOnly ? values['customer-id'] ?? '' : undefined}
+            {...getInputProps('customer-id')}
           />
 
           {!readOnly && customerLoading && (
@@ -53,8 +62,7 @@ export default function CustomerData({
             type="text"
             placeholder="Ingrese dirección del cliente"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['customer-address'] ?? '' : undefined}
+            {...getInputProps('customer-address')}
           />
         </div>
 
@@ -65,8 +73,7 @@ export default function CustomerData({
             type="email"
             placeholder="Ingrese correo electrónico"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['customer-email'] ?? '' : undefined}
+            {...getInputProps('customer-email')}
           />
         </div>
 
@@ -77,8 +84,7 @@ export default function CustomerData({
             type="tel"
             placeholder="Ingrese número de teléfono"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['customer-phone'] ?? '' : undefined}
+            {...getInputProps('customer-phone')}
           />
         </div>
 
@@ -89,8 +95,7 @@ export default function CustomerData({
             type="text"
             placeholder="Ingrese nombre de referencia laboral"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['work-reference'] ?? '' : undefined}
+            {...getInputProps('work-reference')}
           />
         </div>
 
@@ -101,8 +106,7 @@ export default function CustomerData({
             type="tel"
             placeholder="Ingrese teléfono de referencia"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['work-reference-phone'] ?? '' : undefined}
+            {...getInputProps('work-reference-phone')}
           />
         </div>
 
@@ -113,8 +117,7 @@ export default function CustomerData({
             type="text"
             placeholder="Ingrese nombre de referencia personal"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['personal-reference'] ?? '' : undefined}
+            {...getInputProps('personal-reference')}
           />
         </div>
 
@@ -125,8 +128,7 @@ export default function CustomerData({
             type="tel"
             placeholder="Ingrese teléfono de referencia"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['personal-reference-phone'] ?? '' : undefined}
+            {...getInputProps('personal-reference-phone')}
           />
         </div>
       </div>

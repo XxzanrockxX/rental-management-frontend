@@ -1,10 +1,21 @@
 export default function VehicleData({
   readOnly = false,
   values = {},
+  editableValues = false,
   onPlateBlur,
   vehicleLoading = false,
   vehicleMessage = '',
 }) {
+  const getInputProps = (field) => ({
+    readOnly,
+    defaultValue: editableValues
+      ? values[field] ?? ''
+      : undefined,
+    value: readOnly
+      ? values[field] ?? ''
+      : undefined,
+  });
+
   return (
     <section className="vehicle-data">
       <h2>DATOS DEL VEHÍCULO</h2>
@@ -17,8 +28,7 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese marca del vehículo"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-brand'] ?? '' : undefined}
+            {...getInputProps('vehicle-brand')}
           />
         </div>
 
@@ -29,8 +39,7 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese modelo del vehículo"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-model'] ?? '' : undefined}
+            {...getInputProps('vehicle-model')}
           />
         </div>
 
@@ -41,8 +50,7 @@ export default function VehicleData({
             type="number"
             placeholder="Ej. 2024"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-year'] ?? '' : undefined}
+            {...getInputProps('vehicle-year')}
           />
         </div>
 
@@ -53,8 +61,7 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese color del vehículo"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-color'] ?? '' : undefined}
+            {...getInputProps('vehicle-color')}
           />
         </div>
 
@@ -65,10 +72,9 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese número de placa"
             required={!readOnly}
-            readOnly={readOnly}
             maxLength={10}
             onBlur={readOnly ? undefined : onPlateBlur}
-            value={readOnly ? values['vehicle-plate'] ?? '' : undefined}
+            {...getInputProps('vehicle-plate')}
           />
 
           {!readOnly && vehicleLoading && (
@@ -87,8 +93,7 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese número de chasis"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-chassis'] ?? '' : undefined}
+            {...getInputProps('vehicle-chassis')}
           />
         </div>
 
@@ -99,8 +104,7 @@ export default function VehicleData({
             type="text"
             placeholder="Ingrese número de motor"
             required={!readOnly}
-            readOnly={readOnly}
-            value={readOnly ? values['vehicle-engine'] ?? '' : undefined}
+            {...getInputProps('vehicle-engine')}
           />
         </div>
       </div>

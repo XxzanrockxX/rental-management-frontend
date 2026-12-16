@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
+
 import { getWeatherForecast, searchLocation } from '../services/weatherApi';
+
 import {
   getCustomerByNationalId,
   createCustomer,
   updateCustomer,
 } from '../services/customerApi';
+
 import { getVehicleByPlate } from '../services/vehicleApi';
+
 import { createContract } from '../services/contractApi';
+
 import { createTravelRecommendation } from '../utils/contractWeather';
+
 import CustomerData from '../components/contract/CustomerData';
 import VehicleData from '../components/contract/VehicleData';
 import DateAndMileage from '../components/contract/DateAndMileage';
@@ -17,6 +23,7 @@ import EquipmentSection from '../components/contract/EquipmentSection';
 import DamagePanel from '../components/contract/DamagePanel';
 import ObservationsPanel from '../components/contract/ObservationsPanel';
 import ContractSave from '../components/contract/ContractSave';
+
 import './NewContract.css';
 
 function getEcuadorDateTime() {
@@ -350,41 +357,73 @@ function NewContract() {
     });
 
     const departureDateTime = `${formValues['departure-date']}T${formValues['departure-time']}`;
-    const arrivalDateTime = `${formValues['arrival-date']}T${formValues['arrival-time']}`;
 
-    if (!formValues['arrival-date'] || !formValues['arrival-time']) {
+    // Fecha y hora de llegada opcionales.
+    const hasArrivalDate = Boolean(formValues['arrival-date']);
+    const hasArrivalTime = Boolean(formValues['arrival-time']);
+
+    // Si se ingresa uno, también debe ingresarse el otro.
+    if (hasArrivalDate !== hasArrivalTime) {
       setSaveFeedback({
         type: 'error',
-        message: 'Ingrese la fecha y hora de llegada.',
+        message: 'Ingrese tanto la fecha como la hora de llegada, o deje ambas vacías.',
       });
 
-      form.querySelector('#arrival-date').focus();
+      form.querySelector(
+        hasArrivalDate ? '#arrival-time' : '#arrival-date'
+      ).focus();
+
       return;
     }
 
-    if (arrivalDateTime < departureDateTime) {
-      setSaveFeedback({
-        type: 'error',
-        message: 'La fecha y hora de llegada no pueden ser anteriores a la salida.',
-      });
+    // Comprobar fechas solamente cuando ambas están completas.
+    if (hasArrivalDate && hasArrivalTime) {
+      const arrivalDateTime = `${formValues['arrival-date']}T${formValues['arrival-time']}`;
 
-      form.querySelector('#arrival-date').focus();
-      return;
+      if (arrivalDateTime < departureDateTime) {
+        setSaveFeedback({
+          type: 'error',
+          message: 'La fecha y hora de llegada no pueden ser anteriores a la salida.',
+        });
+
+        form.querySelector('#arrival-date').focus();
+        return;
+      }
     }
 
-    const departureKms = Number(formValues['departure-kms']);
+    // Kilometrajes opcionales.
+    const departureKms = formValues['departure-kms'] === ''
+      ? null
+      : Number(formValues['departure-kms']);
 
     const arrivalKms = formValues['arrival-kms'] === ''
       ? null
       : Number(formValues['arrival-kms']);
 
+    const enteredKilometers = formValues['kilometers-traveled'];
+
+    const kilometersTraveled = enteredKilometers === ''
+      ? (
+        departureKms !== null && arrivalKms !== null
+          ? arrivalKms - departureKms
+          : null
+      )
+      : Number(enteredKilometers);
+
+    // Validar los kilometrajes que hayan sido ingresados.
     if (
-      departureKms < 0
-      || (arrivalKms !== null && arrivalKms < departureKms)
+      (departureKms !== null && departureKms < 0)
+      || (arrivalKms !== null && arrivalKms < 0)
+      || (kilometersTraveled !== null && kilometersTraveled < 0)
+      || (
+        departureKms !== null
+        && arrivalKms !== null
+        && arrivalKms < departureKms
+      )
     ) {
       setSaveFeedback({
         type: 'error',
-        message: 'Revise los kilometrajes: los KMS de llegada no pueden ser menores que los de salida.',
+        message: 'Revise los kilometrajes ingresados. No pueden ser negativos ni los KMS de llegada menores que los de salida.',
       });
 
       form.querySelector('#departure-kms').focus();
@@ -412,19 +451,13 @@ function NewContract() {
       ))
       .filter(Boolean);
 
-    const enteredKilometers = formValues['kilometers-traveled'];
-
-    const kilometersTraveled = enteredKilometers === ''
-      ? (arrivalKms === null ? null : arrivalKms - departureKms)
-      : Number(enteredKilometers);
-
     const contractData = {
       nationalId: customerData.nationalId,
       plate,
       departureDate: formValues['departure-date'],
       departureTime: formValues['departure-time'],
-      arrivalDate: formValues['arrival-date'],
-      arrivalTime: formValues['arrival-time'],
+      arrivalDate: formValues['arrival-date'] || null,
+      arrivalTime: formValues['arrival-time'] || '',
       departureKms,
       arrivalKms,
       kilometersTraveled,

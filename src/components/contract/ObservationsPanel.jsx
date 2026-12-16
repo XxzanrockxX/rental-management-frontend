@@ -1,10 +1,17 @@
 export default function ObservationsPanel({
   readOnly = false,
   values = {},
+  editableValues = false,
 }) {
-  const getValue = (field) => (
-    readOnly ? values[field] ?? '' : undefined
-  );
+  const getInputProps = (field) => ({
+    readOnly,
+    defaultValue: editableValues
+      ? values[field] ?? ''
+      : undefined,
+    value: readOnly
+      ? values[field] ?? ''
+      : undefined,
+  });
 
   return (
     <div className="observations-panel">
@@ -14,8 +21,7 @@ export default function ObservationsPanel({
         id="vehicle-observations"
         rows="7"
         placeholder="Describa el estado del vehículo y sus novedades..."
-        readOnly={readOnly}
-        value={getValue('vehicle-observations')}
+        {...getInputProps('vehicle-observations')}
       />
 
       <div className="observation-field">
@@ -26,8 +32,8 @@ export default function ObservationsPanel({
         <input
           id="kilometers-traveled"
           type="number"
-          readOnly={readOnly}
-          value={getValue('kilometers-traveled')}
+          min="0"
+          {...getInputProps('kilometers-traveled')}
         />
       </div>
 
@@ -39,8 +45,7 @@ export default function ObservationsPanel({
         <input
           id="delivered-by"
           type="text"
-          readOnly={readOnly}
-          value={getValue('delivered-by')}
+          {...getInputProps('delivered-by')}
         />
       </div>
 

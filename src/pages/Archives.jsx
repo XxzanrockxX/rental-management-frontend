@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import Header from '../components/Header';
 import ContractReadOnly from '../components/contract/ContractReadOnly';
+import ContractEdit from '../components/contract/ContractEdit';
+import { getMyContracts } from '../services/contractApi';
 import './Archives.css';
-
-const STORAGE_KEY = 'advance-rent-a-car-contracts';
 
 const MONTHS = [
   'Enero',
@@ -49,22 +49,58 @@ function formatDate(value) {
   });
 }
 
-function getUserContracts(currentUser) {
-  try {
-    const savedContracts = JSON.parse(
-      localStorage.getItem(STORAGE_KEY) || '[]'
-    );
+// Convierte los datos de MongoDB al formato que utilizan los componentes.
+function mapContract(contract) {
+  const customer = contract.customerSnapshot || {};
+  const vehicle = contract.vehicleSnapshot || {};
 
-    if (!Array.isArray(savedContracts)) return [];
+  return {
+    id: contract._id,
+    createdBy: contract.createdBy,
+    createdAt: contract.createdAt,
 
-    return savedContracts
-      .filter((contract) => contract.createdBy === currentUser)
-      .sort((a, b) => (
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      ));
-  } catch {
-    return [];
-  }
+    'customer-name': customer.fullName || '',
+    'customer-id': customer.nationalId || '',
+    'customer-address': customer.address || '',
+    'customer-email': customer.email || '',
+    'customer-phone': customer.phone || '',
+    'work-reference': customer.workReference || '',
+    'work-reference-phone': customer.workReferencePhone || '',
+    'personal-reference': customer.personalReference || '',
+    'personal-reference-phone': customer.personalReferencePhone || '',
+
+    'vehicle-brand': vehicle.brand || '',
+    'vehicle-model': vehicle.model || '',
+    'vehicle-year': vehicle.year ?? '',
+    'vehicle-color': vehicle.color || '',
+    'vehicle-plate': vehicle.plate || '',
+    'vehicle-chassis': vehicle.chassis || '',
+    'vehicle-engine': vehicle.engine || '',
+
+    'departure-date': contract.departureDate
+      ? String(contract.departureDate).slice(0, 10)
+      : '',
+    'departure-time': contract.departureTime || '',
+    'arrival-date': contract.arrivalDate
+      ? String(contract.arrivalDate).slice(0, 10)
+      : '',
+    'arrival-time': contract.arrivalTime || '',
+    'departure-kms': contract.departureKms ?? '',
+    'arrival-kms': contract.arrivalKms ?? '',
+
+    'vehicle-observations': contract.vehicleObservations || '',
+    'kilometers-traveled': contract.kilometersTraveled ?? '',
+    'delivered-by': contract.deliveredBy || '',
+
+    destination: contract.destination || '',
+    selectedLocation: contract.selectedLocation || null,
+    locationDescription: contract.locationDescription || '',
+    travelRecommendation: contract.travelRecommendation || '',
+
+    equipment: contract.equipment || [],
+    fuelLevel: contract.fuelLevel ?? 0,
+    damageMarkers: contract.damageMarkers || [],
+  };
 }
 
 function getSearchableText(contract) {
@@ -97,12 +133,64 @@ function getSearchableText(contract) {
 function Archives() {
   const currentUser = sessionStorage.getItem('advance-current-user');
 
+  const [contracts, setContracts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedYear, setSelectedYear] = useState(null);
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [openedContractId, setOpenedContractId] = useState(null);
+  const [editingContractId, setEditingContractId] = useState(null);
 
-  const contracts = getUserContracts(currentUser);
+  useEffect(() => {
+    if (!currentUser) return undefined;
+
+    let cancelled = false;
+
+    async function loadContracts() {
+      try {
+        setLoading(true);
+        setError('');
+
+        const response = await getMyContracts();
+        const savedContracts = response.data?.contracts || [];
+
+        if (!Array.isArray(savedContracts)) {
+          throw new Error('La respuesta del servidor no tiene un formato válido.');
+        }
+
+        const normalizedContracts = savedContracts
+          .map(mapContract)
+          .sort((a, b) => (
+            new Date(b.createdAt).getTime()
+            - new Date(a.createdAt).getTime()
+          ));
+
+        if (!cancelled) {
+          setContracts(normalizedContracts);
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setError(requestError.message || 'No se pudieron cargar los contratos.');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadContracts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  if (!currentUser) {
+    return <Navigate to="/" replace />;
+  }
 
   const availableYears = new Set();
 
@@ -156,21 +244,35 @@ function Archives() {
     }
   }
 
-  if (!currentUser) {
-    return <Navigate to="/" replace />;
-  }
-
   const isSearching = searchTerm.trim().length > 0;
+
+  const handleContractSaved = (updatedContract) => {
+    if (updatedContract) {
+      const normalizedContract = mapContract(updatedContract);
+
+      setContracts((previousContracts) => (
+        previousContracts.map((contract) => (
+          contract.id === normalizedContract.id
+            ? normalizedContract
+            : contract
+        ))
+      ));
+    }
+
+    setEditingContractId(null);
+  };
 
   const goToYears = () => {
     setSelectedYear(null);
     setSelectedMonth(null);
     setOpenedContractId(null);
+    setEditingContractId(null);
   };
 
   const goToMonths = () => {
     setSelectedMonth(null);
     setOpenedContractId(null);
+    setEditingContractId(null);
   };
 
   const openYear = (year) => {
@@ -178,12 +280,14 @@ function Archives() {
     setSelectedMonth(null);
     setSearchTerm('');
     setOpenedContractId(null);
+    setEditingContractId(null);
   };
 
   const openMonth = (month) => {
     setSelectedMonth(month);
     setSearchTerm('');
     setOpenedContractId(null);
+    setEditingContractId(null);
   };
 
   return (
@@ -209,6 +313,7 @@ function Archives() {
             onChange={(event) => {
               setSearchTerm(event.target.value);
               setOpenedContractId(null);
+              setEditingContractId(null);
             }}
             placeholder="Buscar por fecha, cliente o vehículo..."
             aria-label="Buscar contratos por fecha, cliente o vehículo"
@@ -226,109 +331,123 @@ function Archives() {
           )}
         </div>
 
-        {!isSearching && (
-          <nav className="archives__breadcrumbs" aria-label="Ubicación actual">
-            <button type="button" onClick={goToYears}>
-              Archivos
-            </button>
-
-            {selectedYear !== null && (
-              <>
-                <span>/</span>
-                <button
-                  type="button"
-                  onClick={goToMonths}
-                  disabled={selectedMonth === null}
-                >
-                  {selectedYear}
-                </button>
-              </>
-            )}
-
-            {selectedMonth !== null && (
-              <>
-                <span>/</span>
-                <span>{MONTHS[selectedMonth]}</span>
-              </>
-            )}
-          </nav>
-        )}
-
-        {isSearching ? (
-          <section className="archives__section">
-            <h2>Resultados de búsqueda</h2>
-            <p className="archives__result-count">
-              {visibleContracts.length}
-              {' '}
-              {visibleContracts.length === 1
-                ? 'contrato encontrado'
-                : 'contratos encontrados'}
-            </p>
-
-            <ContractList
-              contracts={visibleContracts}
-              openedContractId={openedContractId}
-              setOpenedContractId={setOpenedContractId}
-            />
-          </section>
-        ) : selectedMonth !== null ? (
-          <section className="archives__section">
-            <h2>Contratos de {MONTHS[selectedMonth]}</h2>
-
-            <ContractList
-              contracts={visibleContracts}
-              openedContractId={openedContractId}
-              setOpenedContractId={setOpenedContractId}
-            />
-          </section>
-        ) : selectedYear !== null ? (
-          <section className="archives__section">
-            <h2>Meses de {selectedYear}</h2>
-
-            {months.length > 0 ? (
-              <div className="archives__folders">
-                {months.map((month) => (
-                  <button
-                    type="button"
-                    className="archives__folder"
-                    key={month}
-                    onClick={() => openMonth(month)}
-                  >
-                    <span className="archives__folder-icon" aria-hidden="true">
-                      📁
-                    </span>
-                    <span>{MONTHS[month]}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <EmptyState message="No hay contratos registrados en este año." />
-            )}
-          </section>
+        {loading ? (
+          <EmptyState message="Cargando tus contratos..." />
+        ) : error ? (
+          <EmptyState message={error} />
         ) : (
-          <section className="archives__section">
-            <h2>Carpetas</h2>
+          <>
+            {!isSearching && (
+              <nav className="archives__breadcrumbs" aria-label="Ubicación actual">
+                <button type="button" onClick={goToYears}>
+                  Archivos
+                </button>
 
-            {years.length > 0 ? (
-              <div className="archives__folders">
-                {years.map((year) => (
-                  <button
-                    type="button"
-                    className="archives__folder"
-                    key={year}
-                    onClick={() => openYear(year)}
-                  >
-                    <span className="archives__folder-icon" aria-hidden="true">
-                      📁
-                    </span>
-                    <span>{year}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <EmptyState message="Todavía no tienes contratos guardados." />
+                {selectedYear !== null && (
+                  <>
+                    <span>/</span>
+                    <button
+                      type="button"
+                      onClick={goToMonths}
+                      disabled={selectedMonth === null}
+                    >
+                      {selectedYear}
+                    </button>
+                  </>
+                )}
+
+                {selectedMonth !== null && (
+                  <>
+                    <span>/</span>
+                    <span>{MONTHS[selectedMonth]}</span>
+                  </>
+                )}
+              </nav>
             )}
-          </section>
+
+            {isSearching ? (
+              <section className="archives__section">
+                <h2>Resultados de búsqueda</h2>
+                <p className="archives__result-count">
+                  {visibleContracts.length}
+                  {' '}
+                  {visibleContracts.length === 1
+                    ? 'contrato encontrado'
+                    : 'contratos encontrados'}
+                </p>
+
+                <ContractList
+                  contracts={visibleContracts}
+                  openedContractId={openedContractId}
+                  setOpenedContractId={setOpenedContractId}
+                  editingContractId={editingContractId}
+                  setEditingContractId={setEditingContractId}
+                  onContractSaved={handleContractSaved}
+                />
+              </section>
+            ) : selectedMonth !== null ? (
+              <section className="archives__section">
+                <h2>Contratos de {MONTHS[selectedMonth]}</h2>
+
+                <ContractList
+                  contracts={visibleContracts}
+                  openedContractId={openedContractId}
+                  setOpenedContractId={setOpenedContractId}
+                  editingContractId={editingContractId}
+                  setEditingContractId={setEditingContractId}
+                  onContractSaved={handleContractSaved}
+                />
+              </section>
+            ) : selectedYear !== null ? (
+              <section className="archives__section">
+                <h2>Meses de {selectedYear}</h2>
+
+                {months.length > 0 ? (
+                  <div className="archives__folders">
+                    {months.map((month) => (
+                      <button
+                        type="button"
+                        className="archives__folder"
+                        key={month}
+                        onClick={() => openMonth(month)}
+                      >
+                        <span className="archives__folder-icon" aria-hidden="true">
+                          📁
+                        </span>
+                        <span>{MONTHS[month]}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState message="No hay contratos registrados en este año." />
+                )}
+              </section>
+            ) : (
+              <section className="archives__section">
+                <h2>Carpetas</h2>
+
+                {years.length > 0 ? (
+                  <div className="archives__folders">
+                    {years.map((year) => (
+                      <button
+                        type="button"
+                        className="archives__folder"
+                        key={year}
+                        onClick={() => openYear(year)}
+                      >
+                        <span className="archives__folder-icon" aria-hidden="true">
+                          📁
+                        </span>
+                        <span>{year}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState message="Todavía no tienes contratos guardados." />
+                )}
+              </section>
+            )}
+          </>
         )}
       </main>
     </div>
@@ -339,6 +458,9 @@ function ContractList({
   contracts,
   openedContractId,
   setOpenedContractId,
+  editingContractId,
+  setEditingContractId,
+  onContractSaved,
 }) {
   if (contracts.length === 0) {
     return <EmptyState message="No se encontraron contratos." />;
@@ -348,13 +470,17 @@ function ContractList({
     <div className="archives__contract-list">
       {contracts.map((contract) => {
         const isOpen = openedContractId === contract.id;
+        const isEditing = editingContractId === contract.id;
 
         return (
           <article className="archives__contract" key={contract.id}>
             <button
               type="button"
               className="archives__contract-button"
-              onClick={() => setOpenedContractId(isOpen ? null : contract.id)}
+              onClick={() => {
+                setOpenedContractId(isOpen ? null : contract.id);
+                setEditingContractId(null);
+              }}
               aria-expanded={isOpen}
             >
               <span className="archives__document-icon" aria-hidden="true">
@@ -385,7 +511,28 @@ function ContractList({
 
             {isOpen && (
               <div className="archives__contract-details">
-                <ContractReadOnly contract={contract} />
+                {isEditing ? (
+                  <ContractEdit
+                    key={contract.id}
+                    contract={contract}
+                    onSaved={onContractSaved}
+                    onCancel={() => setEditingContractId(null)}
+                  />
+                ) : (
+                  <>
+                    <ContractReadOnly contract={contract} />
+
+                    <div className="archives__edit-actions">
+                      <button
+                        type="button"
+                        className="contract-save__button"
+                        onClick={() => setEditingContractId(contract.id)}
+                      >
+                        MODIFICAR CONTRATO
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </article>
